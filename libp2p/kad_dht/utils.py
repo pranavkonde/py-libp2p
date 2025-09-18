@@ -163,6 +163,81 @@ def sort_peer_ids_by_distance(target_key: bytes, peer_ids: list[ID]) -> list[ID]
     return sorted(peer_ids, key=get_distance)
 
 
+def find_closest_peers_heap(target_key: bytes, peer_ids: list[ID], count: int) -> list[ID]:
+    """
+    Find the closest peers using a heap-based approach for better performance.
+    
+    This is more memory-efficient than sorting the entire list when we only need
+    the top-k closest peers.
+    
+    Args:
+        target_key: The target key to measure distance from
+        peer_ids: List of peer IDs to search through
+        count: Number of closest peers to return
+        
+    Returns:
+        List[ID]: List of closest peer IDs (up to count)
+    """
+    import heapq
+    
+    if not peer_ids or count <= 0:
+        return []
+    
+    heap = []
+    
+    for peer_id in peer_ids:
+        peer_hash = multihash.digest(peer_id.to_bytes(), "sha2-256").digest
+        distance = xor_distance(target_key, peer_hash)
+        
+        if len(heap) < count:
+            heapq.heappush(heap, (-distance, peer_id))
+        else:
+            if distance < -heap[0][0]: 
+                heapq.heapreplace(heap, (-distance, peer_id))
+    
+    result = [peer_id for _, peer_id in heap]
+    result.sort(key=lambda pid: xor_distance(target_key, multihash.digest(pid.to_bytes(), "sha2-256").digest))
+    
+    return result
+
+
+def find_closest_peers_streaming(target_key: bytes, peer_generator, count: int) -> list[ID]:
+    """
+    Find the closest peers using a streaming approach for memory efficiency.
+    
+    This is useful when dealing with large peer sets that don't fit in memory.
+    
+    Args:
+        target_key: The target key to measure distance from
+        peer_generator: Generator or iterator of peer IDs
+        count: Number of closest peers to return
+        
+    Returns:
+        List[ID]: List of closest peer IDs (up to count)
+    """
+    import heapq
+    
+    if count <= 0:
+        return []
+    
+    heap = []
+    
+    for peer_id in peer_generator:
+        peer_hash = multihash.digest(peer_id.to_bytes(), "sha2-256").digest
+        distance = xor_distance(target_key, peer_hash)
+        
+        if len(heap) < count:
+            heapq.heappush(heap, (-distance, peer_id))
+        else:
+            if distance < -heap[0][0]: 
+                heapq.heapreplace(heap, (-distance, peer_id))
+    
+    result = [peer_id for _, peer_id in heap]
+    result.sort(key=lambda pid: xor_distance(target_key, multihash.digest(pid.to_bytes(), "sha2-256").digest))
+    
+    return result
+
+
 def shared_prefix_len(first: bytes, second: bytes) -> int:
     """
     Calculate the number of prefix bits shared by two byte sequences.

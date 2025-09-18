@@ -158,6 +158,7 @@ class PeerRouting(IPeerRouting):
         Find the closest peers to a target key in the entire network.
 
         Performs an iterative lookup by querying peers for their closest peers.
+        Uses optimized heap-based approach for better performance.
 
         Returns
         -------
@@ -165,11 +166,15 @@ class PeerRouting(IPeerRouting):
             Closest peer IDs
 
         """
+        from libp2p.kad_dht.utils import find_closest_peers_heap
+        
         # Start with closest peers from our routing table
         closest_peers = self.routing_table.find_local_closest_peers(target_key, count)
         logger.debug("Local closest peers: %d found", len(closest_peers))
         queried_peers: set[ID] = set()
         rounds = 0
+        convergence_count = 0  
+        MAX_CONVERGENCE_ROUNDS = 3  
 
         # Return early if we have no peers to start with
         if not closest_peers:
@@ -191,8 +196,7 @@ class PeerRouting(IPeerRouting):
             peers_batch = peers_to_query[:ALPHA]  # Limit to ALPHA peers at a time
 
             # Mark these peers as queried before we actually query them
-            for peer in peers_batch:
-                queried_peers.add(peer)
+            queried_peers.update(peers_batch)  
 
             # Run queries in parallel for this batch using trio nursery
             new_peers: list[ID] = []  # Shared array to collect all results
@@ -208,18 +212,24 @@ class PeerRouting(IPeerRouting):
                 logger.debug("No new peers discovered in this round, ending lookup")
                 break
 
-            # Update our list of closest peers
+            old_closest_peers = set(closest_peers)
+
             all_candidates = closest_peers + new_peers
-            old_closest_peers = closest_peers[:]
-            closest_peers = sort_peer_ids_by_distance(target_key, all_candidates)[
-                :count
-            ]
+            
+            closest_peers = find_closest_peers_heap(target_key, all_candidates, count)
+            
             logger.debug(f"Updated closest peers count: {len(closest_peers)}")
 
             # Check if we made any progress (found closer peers)
-            if closest_peers == old_closest_peers:
-                logger.debug("No improvement in closest peers, ending lookup")
-                break
+            current_closest_set = set(closest_peers)
+            if current_closest_set == old_closest_peers:
+                convergence_count += 1
+                logger.debug(f"No improvement in closest peers (convergence: {convergence_count}/{MAX_CONVERGENCE_ROUNDS})")
+                if convergence_count >= MAX_CONVERGENCE_ROUNDS:
+                    logger.debug("Convergence reached, ending lookup")
+                    break
+            else:
+                convergence_count = 0  
 
         logger.info(
             f"Network lookup completed after {rounds} rounds, "

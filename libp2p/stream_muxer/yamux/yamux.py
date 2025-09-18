@@ -347,6 +347,11 @@ class Yamux(IMuxedConn):
         self.event_shutting_down = trio.Event()
         self.event_closed = trio.Event()
         self.event_started = trio.Event()
+        
+        self._error_count = 0
+        self._last_error_time = 0.0
+        self._base_sleep_time = 0.001 
+        self._max_sleep_time = 0.1   
         self.stream_buffers: dict[int, bytearray] = {}
         self.stream_events: dict[int, trio.Event] = {}
         self._nursery: Nursery | None = None
@@ -717,8 +722,41 @@ class Yamux(IMuxedConn):
                 ):
                     await self._cleanup_on_error()
                     break
-                # For other errors, log and continue
-                await trio.sleep(0.01)
+                await self._adaptive_sleep(e)
+
+    async def _adaptive_sleep(self, error: Exception) -> None:
+        """
+        Implement adaptive sleep with exponential backoff for error handling.
+        
+        Args:
+            error: The exception that occurred
+        """
+        import time
+        
+        current_time = time.time()
+        
+        if current_time - self._last_error_time > 1.0:  
+            self._error_count = 0
+        
+        self._error_count += 1
+        self._last_error_time = current_time
+        
+        capped_error_count = min(self._error_count, 10)
+        sleep_time = min(
+            self._base_sleep_time * (2 ** capped_error_count),
+            self._max_sleep_time
+        )
+        
+        import random
+        jitter = random.uniform(0.5, 1.5)
+        final_sleep_time = sleep_time * jitter
+        
+        logger.debug(
+            f"Adaptive sleep for {final_sleep_time:.3f}s "
+            f"(error count: {self._error_count}, error: {type(error).__name__})"
+        )
+        
+        await trio.sleep(final_sleep_time)
 
     async def _cleanup_on_error(self) -> None:
         # Set shutdown flag first to prevent other operations
