@@ -3,6 +3,29 @@ Cross-platform path utilities for py-libp2p.
 
 This module provides standardized path operations to ensure consistent
 behavior across Windows, macOS, and Linux platforms.
+
+The utilities in this module should be used instead of direct `os.path`
+operations to ensure cross-platform compatibility. All functions return
+`pathlib.Path` objects for modern Python path handling.
+
+Key Functions:
+    - `join_paths()`: Cross-platform path joining
+    - `get_temp_dir()`: Platform-specific temporary directory
+    - `create_temp_file()`: Safe temporary file creation
+    - `get_script_dir()`: Script directory detection
+    - `get_config_dir()`: User config directory
+    - `normalize_path()`: Path normalization
+
+Examples:
+    >>> from libp2p.utils.paths import join_paths, get_temp_dir
+    >>> config_path = join_paths(get_script_dir(__file__), "config.json")
+    >>> temp_dir = get_temp_dir()
+    >>> print(f"Config: {config_path}, Temp: {temp_dir}")
+
+Migration Guide:
+    Replace `os.path.join(a, b, c)` with `join_paths(a, b, c)`
+    Replace `os.path.dirname(__file__)` with `get_script_dir(__file__)`
+    Replace `"/tmp/file"` with `create_temp_file(suffix=".log")`
 """
 
 import os
@@ -216,7 +239,7 @@ def find_executable(name: str) -> Path | None:
 
     """
     # Check if name already contains path
-    if os.path.dirname(name):
+    if Path(name).parent != Path('.'):
         path = Path(name)
         if path.exists() and os.access(path, os.X_OK):
             return path

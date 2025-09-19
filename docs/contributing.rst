@@ -231,6 +231,39 @@ This library uses type hints, which are enforced by the ``mypy`` tool (part of t
 ``pre-commit`` checks). All new code is required to land with type hints, with the
 exception of code within the ``tests`` directory.
 
+Cross-Platform Path Handling
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To ensure py-libp2p works consistently across Windows, macOS, and Linux, we enforce
+cross-platform path handling practices:
+
+**Use the project's path utilities:**
+- Use ``libp2p.utils.paths.join_paths()`` instead of ``os.path.join()``
+- Use ``libp2p.utils.paths.get_temp_dir()`` instead of hard-coded ``/tmp/`` paths
+- Use ``libp2p.utils.paths.create_temp_file()`` for temporary files
+- Use ``pathlib.Path`` for path operations instead of ``os.path`` functions
+
+**Examples:**
+
+.. code:: python
+
+    # ✅ Good - Cross-platform compatible
+    from libp2p.utils.paths import join_paths, get_temp_dir, create_temp_file
+    from pathlib import Path
+    
+    config_path = join_paths(get_script_dir(__file__), "config.json")
+    temp_file = create_temp_file(prefix="libp2p_", suffix=".log")
+    
+    # ❌ Bad - Platform-specific
+    import os
+    config_path = os.path.join(os.path.dirname(__file__), "config.json")
+    temp_file = "/tmp/libp2p.log"
+
+**Validation:**
+- The ``pre-commit`` hooks include a path audit that checks for cross-platform issues
+- CI runs the path audit script to catch any new issues
+- Run ``python scripts/audit_paths.py`` to check for path handling issues locally
+
 Documentation
 ~~~~~~~~~~~~~
 
@@ -269,14 +302,14 @@ To add a new example (e.g., identify):
     .. code:: sh
 
         .....
-        Activate with `source /tmp/tmpb9ybjgtg/package-smoke-test/bin/activate`
+        Activate with `source <temp-dir>/package-smoke-test/bin/activate`
         Press enter when the test has completed. The directory will be deleted.
 
     Then test the example:
 
     .. code:: sh
 
-        source /tmp/tmpb9ybjgtg/package-smoke-test/bin/activate
+        source <temp-dir>/package-smoke-test/bin/activate
         (package-smoke-test) $ identify-demo
 
 Pull Requests
